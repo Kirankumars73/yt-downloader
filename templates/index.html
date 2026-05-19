@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TuneRip — YouTube Music Downloader</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #080808;
+  --card: #0f0f0f;
+  --border: #1e1e1e;
+  --border2: #2a2a2a;
+  --red: #ff3b3b;
+  --red-glow: rgba(255,59,59,0.15);
+  --text: #efefef;
+  --muted: #555;
+  --muted2: #333;
+  --mono: 'DM Mono', monospace;
+  --sans: 'Syne', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+/* Noise overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0.4;
+}
+
+.glow-orb {
+  position: fixed;
+  top: -120px; left: 50%; transform: translateX(-50%);
+  width: 500px; height: 400px;
+  background: radial-gradient(ellipse, rgba(255,59,59,0.06) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 580px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── HEADER ── */
+header {
+  margin-bottom: 2.5rem;
+  position: relative;
+}
+
+.title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.3rem;
+}
+
+h1 {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: clamp(2.8rem, 9vw, 5rem);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+h1 .accent { color: var(--red); }
+
+.badge {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  color: var(--red);
+  border: 1px solid var(--red);
+  padding: 2px 6px;
+  border-radius: 3px;
+  opacity: 0.8;
+  vertical-align: middle;
+  margin-bottom: 4px;
+  display: inline-block;
+}
+
+.sub {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+/* ── CARD ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.8rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--red), transparent);
+  opacity: 0.4;
+}
+
+/* ── INPUT ── */
+.input-wrap {
+  position: relative;
+  margin-bottom: 0.8rem;
+}
+
+.url-icon {
+  position: absolute;
+  left: 14px; top: 50%; transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-family: var(--mono);
+  pointer-events: none;
+  user-select: none;
+}
+
+input[type="text"] {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 0.9rem 1rem 0.9rem 3rem;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+input[type="text"]:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-glow);
+}
+
+input[type="text"]::placeholder { color: var(--muted); }
+
+/* ── BUTTON ── */
+.btn-row { display: flex; gap: 10px; }
+
+button#go-btn {
+  flex: 1;
+  background: var(--red);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.9rem 1.5rem;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+  position: relative;
+  overflow: hidden;
+}
+
+button#go-btn:hover {
+  background: #ff5555;
+  box-shadow: 0 0 20px rgba(255,59,59,0.3);
+}
+
+button#go-btn:active { transform: scale(0.98); }
+button#go-btn:disabled { background: var(--muted2); color: var(--muted); cursor: not-allowed; box-shadow: none; transform: none; }
+
+.spin {
+  display: inline-block;
+  width: 13px; height: 13px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.hint {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+/* ── PROGRESS ── */
+#prog-wrap {
+  display: none;
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.4rem;
+}
+
+.prog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.prog-status {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+.prog-pct {
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: 1.4rem;
+  color: var(--red);
+  line-height: 1;
+}
+
+.track {
+  height: 2px;
+  background: var(--border2);
+  border-radius: 99px;
+  margin-bottom: 1.4rem;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  background: var(--red);
+  width: 0%;
+  transition: width 0.5s ease;
+  border-radius: 99px;
+  position: relative;
+}
+
+.fill::after {
+  content: '';
+  position: absolute;
+  right: 0; top: -2px;
+  width: 6px; height: 6px;
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--red);
+}
+
+/* ── SONG LIST ── */
+.list-label {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+.song-scroll {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+
+.song-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--border);
+  animation: slideIn 0.25s ease;
+}
+
+.song-row:last-child { border-bottom: none; }
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+.song-num {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  min-width: 22px;
+  text-align: right;
+}
+
+.song-title {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--text);
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--red);
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+/* ── ERROR ── */
+.err {
+  display: none;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: #ff8080;
+  background: rgba(255,59,59,0.07);
+  border: 1px solid rgba(255,59,59,0.2);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin-top: 1rem;
+}
+
+/* ── DOWNLOAD BUTTON ── */
+#dl-btn {
+  display: none;
+  width: 100%;
+  margin-top: 1.2rem;
+  background: transparent;
+  border: 1px solid var(--red);
+  color: var(--red);
+  border-radius: 8px;
+  padding: 1rem;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+#dl-btn:hover {
+  background: var(--red-glow);
+  box-shadow: 0 0 24px rgba(255,59,59,0.2);
+}
+
+.dl-meta {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 0.5rem;
+}
+
+/* ── FOOTER ── */
+footer {
+  margin-top: 1.8rem;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+</style>
+</head>
+<body>
+<div class="glow-orb"></div>
+
+<div class="wrap">
+  <header>
+    <div class="title-row">
+      <h1>TUNE<span class="accent">RIP</span></h1>
+      <span class="badge">LOCAL</span>
+    </div>
+    <p class="sub">// YouTube Music playlist → MP3 ZIP</p>
+  </header>
+
+  <div class="card">
+    <div class="input-wrap">
+      <span class="url-icon">URL</span>
+      <input type="text" id="url" placeholder="https://music.youtube.com/playlist?list=..." />
+    </div>
+
+    <div class="btn-row" style="margin-bottom:0.8rem">
+      <button id="go-btn" onclick="start()">Download Playlist</button>
+    </div>
+    <p class="hint">Paste any public YouTube Music playlist link</p>
+
+    <!-- Progress -->
+    <div id="prog-wrap">
+      <div class="prog-header">
+        <span class="prog-status" id="status-txt">Starting...</span>
+        <span class="prog-pct" id="pct-txt">0%</span>
+      </div>
+      <div class="track"><div class="fill" id="fill"></div></div>
+
+      <div class="list-label">Tracks</div>
+      <div class="song-scroll" id="song-list"></div>
+    </div>
+
+    <div class="err" id="err-box"></div>
+
+    <button id="dl-btn" onclick="doDownload()">↓ &nbsp;Download ZIP</button>
+    <p class="dl-meta" id="dl-meta"></p>
+  </div>
+
+  <footer>for personal use only &nbsp;·&nbsp; powered by yt-dlp + ffmpeg</footer>
+</div>
+
+<script>
+let jobId = null;
+let timer = null;
+let rendered = new Set();
+
+function start() {
+  const url = document.getElementById('url').value.trim();
+  if (!url) return;
+
+  // reset
+  rendered.clear();
+  document.getElementById('song-list').innerHTML = '';
+  document.getElementById('err-box').style.display = 'none';
+  document.getElementById('dl-btn').style.display = 'none';
+  document.getElementById('dl-meta').textContent = '';
+  document.getElementById('fill').style.width = '0%';
+  document.getElementById('pct-txt').textContent = '0%';
+  document.getElementById('prog-wrap').style.display = 'block';
+
+  const btn = document.getElementById('go-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span>Working...';
+
+  fetch('/api/start', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({url})
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.error) { showErr(d.error); resetBtn(); return; }
+    jobId = d.job_id;
+    timer = setInterval(poll, 1500);
+  })
+  .catch(() => { showErr('Cannot reach local server.'); resetBtn(); });
+}
+
+function poll() {
+  fetch(`/api/status/${jobId}`)
+    .then(r => r.json())
+    .then(j => {
+      document.getElementById('status-txt').textContent = j.status;
+      document.getElementById('fill').style.width = j.progress + '%';
+      document.getElementById('pct-txt').textContent = j.progress + '%';
+
+      // render new songs
+      const list = document.getElementById('song-list');
+      (j.songs || []).forEach((s, i) => {
+        if (!rendered.has(s)) {
+          rendered.add(s);
+          const row = document.createElement('div');
+          row.className = 'song-row';
+          row.innerHTML = `<span class="song-num">${String(i+1).padStart(2,'0')}</span><span class="song-dot"></span><span class="song-title" title="${esc(s)}">${esc(s)}</span>`;
+          list.appendChild(row);
+          list.scrollTop = list.scrollHeight;
+        }
+      });
+
+      if (j.error) {
+        clearInterval(timer);
+        showErr(j.error);
+        resetBtn();
+        return;
+      }
+
+      if (j.done) {
+        clearInterval(timer);
+        resetBtn();
+        document.getElementById('dl-btn').style.display = 'block';
+        document.getElementById('dl-meta').textContent =
+          `${j.zip_size || '?'} MB · ${j.track_count || rendered.size} tracks`;
+      }
+    })
+    .catch(() => {});
+}
+
+function doDownload() {
+  if (!jobId) return;
+  window.location.href = `/api/download/${jobId}`;
+  setTimeout(() => {
+    document.getElementById('dl-btn').style.display = 'none';
+    document.getElementById('prog-wrap').style.display = 'none';
+    document.getElementById('dl-meta').textContent = '';
+    document.getElementById('url').value = '';
+    jobId = null;
+  }, 3000);
+}
+
+function showErr(msg) {
+  const b = document.getElementById('err-box');
+  b.textContent = '⚠ ' + msg;
+  b.style.display = 'block';
+}
+
+function resetBtn() {
+  const btn = document.getElementById('go-btn');
+  btn.disabled = false;
+  btn.textContent = 'Download Playlist';
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+document.getElementById('url').addEventListener('keydown', e => {
+  if (e.key === 'Enter') start();
+});
+</script>
+</body>
+</html>
